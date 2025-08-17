@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flotech Environmental – Sistema de Inspección de Vehículos</title>
+  <!-- Libraries for PDF generation (inline CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha512-BNa5H0r0x5Gg2mS3nR0x4O/6Cw3r9cQGmUMz6m0k3cUoU6cApAHq6o6v0a4QbqzA1rQHn9r3pLh7E1C7GqLOcA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-/tV0nH1i0mS8lq5vOZ3HnqHWj0xgN9G7lQX0kJ7U0pJxHn4cQp+qfO+uBz8+8y3m0mUiiwQk1EUc9J2yQm2S0w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <style>
+    :root{ --blue:#0B5ED7; --blue-600:#0a53be; --blue-100:#e7f1ff; --white:#fff; --gray:#f5f7fb; --ink:#0f172a; --muted:#64748b; }
+    *{box-sizing:border-box}
+    html,body{margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif; color:var(--ink); background:var(--gray)}
+    .app{max-width:1100px; margin:24px auto; padding:16px}
+    .card{background:var(--white); border:1px solid #e5e7eb; border-radius:16px; box-shadow:0 8px 24px rgba(2,6,23,.06)}
+    header.top{display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid #e5e7eb}
+    .brand{display:flex; align-items:center; gap:12px}
+    .logo{width:40px; height:40px; border-radius:10px; background:linear-gradient(135deg,var(--blue),#2e9afe); box-shadow:inset 0 0 0 3px #fff}
+    .brand h1{font-size:1.05rem; margin:0}
+    .lang{display:flex; gap:8px}
+    .lang button{border:1px solid #dbe3f7; background:var(--white); color:var(--blue); padding:8px 10px; border-radius:12px; cursor:pointer}
+    .lang button.active{background:var(--blue); color:var(--white); border-color:var(--blue)}
+
+    .grid{display:grid; gap:14px}
+    .grid.cols-2{grid-template-columns:repeat(2,1fr)}
+    .grid.cols-3{grid-template-columns:repeat(3,1fr)}
+    @media(max-width:840px){ .grid.cols-2,.grid.cols-3{grid-template-columns:1fr} }
+
+    label{font-size:.9rem; color:var(--muted); margin-bottom:6px; display:block}
+    input,select,textarea{width:100%; padding:12px 12px; border:1px solid #cfe0ff; border-radius:12px; background:#fff}
+    textarea{min-height:72px; resize:vertical}
+
+    .btn{appearance:none; border:none; background:var(--blue); color:#fff; padding:12px 16px; border-radius:14px; cursor:pointer; font-weight:600; box-shadow:0 6px 16px rgba(11,94,215,.25)}
+    .btn.secondary{background:#fff; color:var(--blue); border:1px solid var(--blue)}
+    .btn.ghost{background:transparent; color:var(--blue)}
+
+    .section{padding:16px 20px}
+    .section h2{font-size:1.05rem; margin:0 0 12px; color:#0b3e91}
+    .section .sub{font-size:.9rem; color:var(--muted); margin:0 0 12px}
+
+    .toolbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+
+    .pill{display:inline-flex; align-items:center; gap:10px; padding:8px 10px; background:var(--blue-100); color:#0b3e91; border-radius:999px; font-size:.9rem}
+
+    /* Table-like grid for PDF aesthetics */
+    .checklist{border:1px solid #dbe3f7; border-radius:12px; overflow:hidden}
+    .row{display:grid; grid-template-columns:200px 160px 1fr; border-top:1px solid #eaf1ff}
+    .row.header{background:var(--blue-100); font-weight:700}
+    .cell{padding:10px; border-right:1px solid #eaf1ff}
+    .cell:last-child{border-right:none}
+    .status{display:flex; gap:8px; flex-wrap:wrap}
+    .status label{display:flex; align-items:center; gap:6px; color:#0b3e91; font-weight:600}
+
+    /* Steps */
+    .step{display:none}
+    .step.active{display:block}
+
+    /* Success toast */
+    .toast{position:fixed; right:16px; bottom:16px; background:#10b981; color:#fff; padding:14px 16px; border-radius:12px; box-shadow:0 10px 24px rgba(2,6,23,.25); display:none}
+    .toast.show{display:block}
+
+    /* Print styling for crisp PDF */
+    @media print{
+      body{background:#fff}
+      header.top,.controls{display:none !important}
+      .app{margin:0; padding:0}
+      .card{border:none; box-shadow:none; border-radius:0}
+      .section{padding:10px 14px}
+      .row{grid-template-columns:200px 160px 1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="app card" id="app">
+    <header class="top">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <h1>Flotech Environmental · <span data-i18n="title">Sistema de Inspección de Vehículos</span></h1>
+      </div>
+      <div class="lang" role="group" aria-label="Language">
+        <button id="btn-es" class="active" data-lang="es">ES</button>
+        <button id="btn-en" data-lang="en">EN</button>
+      </div>
+    </header>
+
+    <!-- STEP 1: Selección -->
+    <div class="step active" id="step1">
+      <div class="section">
+        <h2 data-i18n="startInspection">Iniciar Inspección</h2>
+        <p class="sub" data-i18n="startDesc">Complete la información para comenzar.</p>
+        <div class="grid cols-3">
+          <div>
+            <label data-i18n="employee">Empleado</label>
+            <select id="employee" required></select>
+          </div>
+          <div>
+            <label data-i18n="vehicleType">Tipo de vehículo</label>
+            <select id="vehicleType" required>
+              <option value="">—</option>
+              <option value="PKUP">Pickup (PKUP)</option>
+              <option value="VACTOR">Vactor Truck (VT)</option>
+              <option value="TV">TV Truck (TV)</option>
+            </select>
+          </div>
+          <div>
+            <label data-i18n="branch">Sucursal</label>
+            <select id="branch" required>
+              <option value="Tampa">Tampa</option>
+              <option value="Miami">Miami</option>
+              <option value="Orlando">Orlando</option>
+            </select>
+          </div>
+          <div>
+            <label data-i18n="unitId">ID de unidad</label>
+            <select id="unitId" required></select>
+          </div>
+          <div>
+            <label data-i18n="date">Fecha</label>
+            <input id="date" type="text" readonly />
+          </div>
+          <div>
+            <label data-i18n="odometer">Odómetro</label>
+            <input id="odometer" type="number" min="0" step="1" placeholder="0" />
+          </div>
+        </div>
+        <div class="toolbar" style="margin-top:12px">
+          <span class="pill" id="summaryPill">—</span>
+          <button class="btn" id="goStep2" style="margin-left:auto" data-i18n="start">Comenzar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2: Formulario de inspección -->
+    <div class="step" id="step2">
+      <div class="section">
+        <div class="grid cols-2">
+          <div>
+            <h2 style="margin-bottom:6px">Flotech Environmental</h2>
+            <div class="sub" id="formHeader"></div>
+          </div>
+          <div class="grid cols-2">
+            <div>
+              <label data-i18n="fuelCard">Tarjeta de combustible físicamente</label>
+              <select id="fuelCard">
+                <option value="Yes" data-i18n="yes">Sí</option>
+                <option value="No" data-i18n="no">No</option>
+              </select>
+            </div>
+            <div>
+              <label data-i18n="odometer">Odómetro</label>
+              <input id="odometer2" type="number" min="0" step="1" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Common: Engine & Transmission -->
+      <div class="section">
+        <h2 data-i18n="engineTrans">Motor y Transmisión (aplica a todos)</h2>
+        <div class="checklist" id="commonChecklist"></div>
+      </div>
+
+      <!-- Vehicle-specific sections will be injected here -->
+      <div id="typeSections"></div>
+
+      <div class="section controls">
+        <div class="toolbar">
+          <button class="btn secondary" id="saveDraft" data-i18n="save">Guardar</button>
+          <button class="btn" id="finalizeShare" data-i18n="finalize">Finalizar y Compartir</button>
+          <button class="btn ghost" id="backHome" data-i18n="back">Volver al inicio</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Inspección enviada con éxito</div>
+
+  <script>
+  // ===== Multilanguage strings =====
+  const I18N = {
+    es: {
+      title: "Sistema de Inspección de Vehículos",
+      startInspection: "Iniciar Inspección",
+      startDesc: "Complete la información para comenzar.",
+      employee: "Empleado",
+      vehicleType: "Tipo de vehículo",
+      branch: "Sucursal",
+      unitId: "ID de unidad",
+      date: "Fecha",
+      odometer: "Odómetro",
+      fuelCard: "Tarjeta de combustible físicamente",
+      yes: "Sí", no: "No",
+      engineTrans: "Motor y Transmisión (aplica a todos)",
+      start: "Comenzar",
+      save: "Guardar",
+      finalize: "Finalizar y Compartir",
+      back: "Volver al inicio",
+      commonItems: [
+        "Nivel de aceite",
+        "Fugas de aceite",
+        "Nivel de refrigerante",
+        "Fugas de refrigerante",
+        "Líquido de transmisión",
+        "Operación de transmisión",
+        "Correas y mangueras",
+        "Filtro de aire",
+        "Batería y bornes",
+        "Indicadores de tablero (check engine, etc.)"
+      ],
+      pkupTitle: "Inspección Pickup",
+      vactorTitle: "Inspección Vactor Truck",
+      tvTitle: "Inspección TV Truck",
+      pkupItems: [
+        "Neumáticos (profundidad/presión)",
+        "Frenos",
+        "Luces exteriores",
+        "Limpiaparabrisas y líquido",
+        "Fluidos (dirección, frenos, lavaparabrisas)",
+        "Cama/estiba asegurada",
+        "Gato/llave y repuesto"
+      ],
+      vactorItems: [
+        "Sistema de vacío (blower)",
+        "Bomba de agua",
+        "Brazo/boom y mangueras",
+        "Manguera de jet (jetting hose)",
+        "Tanque de residuos (sellos/puerta)",
+        "Operación PTO",
+        "Luces de seguridad/balizas",
+        "EPP y kit de derrames"
+      ],
+      tvItems: [
+        "Sistema de cámara",
+        "Crawler/tractor y orugas",
+        "Carrete de cable",
+        "Generador/Inversor",
+        "Monitores/Grabación",
+        "Iluminación del sistema",
+        "Operación PTO/auxiliar",
+        "Conos/seguridad"
+      ],
+      statuses: ["OK","Atención","N/A"],
+      obs: "Observaciones",
+      headerFmt: (data)=>`Empleado: ${data.employee} · Tipo: ${data.typeLabel} ${data.unit} · Sucursal: ${data.branch} · Fecha: ${data.date}`,
+      sent: "Inspección enviada con éxito",
+    },
+    en: {
+      title: "Vehicle Inspection System",
+      startInspection: "Start Inspection",
+      startDesc: "Fill out the info to begin.",
+      employee: "Employee",
+      vehicleType: "Vehicle type",
+      branch: "Branch",
+      unitId: "Unit ID",
+      date: "Date",
+      odometer: "Odometer",
+      fuelCard: "Fuel card physically present",
+      yes: "Yes", no: "No",
+      engineTrans: "Engine & Transmission (applies to all)",
+      start: "Start",
+      save: "Save",
+      finalize: "Finish & Share",
+      back: "Back to start",
+      commonItems: [
+        "Engine oil level",
+        "Oil leaks",
+        "Coolant level",
+        "Coolant leaks",
+        "Transmission fluid",
+        "Transmission operation",
+        "Belts & hoses",
+        "Air filter",
+        "Battery & terminals",
+        "Dashboard indicators (check engine, etc.)"
+      ],
+      pkupTitle: "Pickup Inspection",
+      vactorTitle: "Vactor Truck Inspection",
+      tvTitle: "TV Truck Inspection",
+      pkupItems: [
+        "Tires (tread/pressure)",
+        "Brakes",
+        "Exterior lights",
+        "Wipers & washer",
+        "Fluids (steering, brake, washer)",
+        "Bed/securement",
+        "Jack/lug wrench & spare"
+      ],
+      vactorItems: [
+        "Vacuum system (blower)",
+        "Water pump",
+        "Boom/hoses",
+        "Jetting hose",
+        "Debris tank (seals/door)",
+        "PTO operation",
+        "Safety beacons",
+        "PPE & spill kit"
+      ],
+      tvItems: [
+        "Camera system",
+        "Crawler/tractor & tracks",
+        "Cable reel",
+        "Generator/Inverter",
+        "Monitors/Recording",
+        "System lighting",
+        "PTO/aux operation",
+        "Cones/safety"
+      ],
+      statuses: ["OK","Attention","N/A"],
+      obs: "Observations",
+      headerFmt: (data)=>`Employee: ${data.employee} · Type: ${data.typeLabel} ${data.unit} · Branch: ${data.branch} · Date: ${data.date}`,
+      sent: "Inspection sent successfully",
+    }
+  };
+
+  let LANG = 'es';
+  const $ = (sel)=>document.querySelector(sel);
+  const $$ = (sel)=>document.querySelectorAll(sel);
+
+  // ===== Seed 100 employees =====
+  const EMPLOYEES = Array.from({length:100}, (_,i)=>{
+    const first = ["Lucas","Sofía","Mateo","Emma","Liam","Olivia","Noah","Ava","Isabella","Ethan","Mia","Amelia","Benjamin","Charlotte","Sebastián","Valentina","Daniel","Camila","Elijah","Emily"][i%20];
+    const last = ["Lugo","García","Martínez","Rodríguez","Hernández","López","González","Pérez","Sánchez","Ramírez","Torres","Flores","Rivera","Gómez","Díaz","Vásquez","Morales","Reyes","Cruz","Ortiz"][Math.floor(i/5)];
+    return `${first} ${last} #${(i+1).toString().padStart(3,'0')}`;
+  });
+
+  const employeeSel = $('#employee');
+  EMPLOYEES.forEach(n=>{
+    const opt=document.createElement('option');
+    opt.value=n; opt.textContent=n; employeeSel.appendChild(opt);
+  });
+
+  // ===== Date now =====
+  const now = new Date();
+  const fmt = (d)=>{
+    const pad=n=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  $('#date').value = fmt(now);
+
+  // ===== Vehicle ID fill based on type =====
+  const vehicleTypeSel = $('#vehicleType');
+  const unitIdSel = $('#unitId');
+  function fillUnitIds(){
+    unitIdSel.innerHTML = '';
+    const type = vehicleTypeSel.value;
+    if(!type) return;
+    let prefix = type==='PKUP'?'PK': type==='VACTOR'?'VT':'TV';
+    for(let i=1;i<=100;i++){
+      const id = `${prefix}${i}`;
+      const opt=document.createElement('option');
+      opt.value=id; opt.textContent=id; unitIdSel.appendChild(opt);
+    }
+  }
+  vehicleTypeSel.addEventListener('change', ()=>{ fillUnitIds(); updateSummaryPill(); });
+  unitIdSel.addEventListener('change', updateSummaryPill);
+  employeeSel.addEventListener('change', updateSummaryPill);
+  $('#branch').addEventListener('change', updateSummaryPill);
+  function updateSummaryPill(){
+    const text = `${employeeSel.value||'—'} · ${vehicleTypeSel.value||'—'} ${unitIdSel.value||''} · ${$('#branch').value}`;
+    $('#summaryPill').textContent = text;
+  }
+
+  // ===== Language switching =====
+  function applyLang(){
+    $$('[data-i18n]').forEach(el=>{
+      const key=el.getAttribute('data-i18n');
+      const v = I18N[LANG][key];
+      if(typeof v==='string') el.textContent = v;
+    });
+    // Update title snippet
+    $('.brand h1 span').textContent = I18N[LANG].title;
+    // Rebuild common checklist labels
+    buildCommonChecklist();
+    // Rebuild type sections if already on step2
+    if($('#step2').classList.contains('active')) buildTypeSections(currentType);
+  }
+  $('#btn-es').addEventListener('click',()=>{LANG='es'; $('#btn-es').classList.add('active'); $('#btn-en').classList.remove('active'); applyLang();});
+  $('#btn-en').addEventListener('click',()=>{LANG='en'; $('#btn-en').classList.add('active'); $('#btn-es').classList.remove('active'); applyLang();});
+
+  // ===== Build common checklist =====
+  function rowTemplate(label){
+    const statuses = I18N[LANG].statuses;
+    return `
+      <div class="row">
+        <div class="cell" aria-label="item">${label}</div>
+        <div class="cell status">
+          ${statuses.map((s,idx)=>`<label><input type="radio" name="${slug(label)}" value="${s}" ${idx===0?'checked':''}/> ${s}</label>`).join('')}
+        </div>
+        <div class="cell"><textarea name="${slug(label)}_obs" placeholder="${I18N[LANG].obs}"></textarea></div>
+      </div>`;
+  }
+  function slug(s){ return s.toLowerCase().replace(/[^a-z0-9]+/gi,'_'); }
+  function buildCommonChecklist(){
+    const wrap = $('#commonChecklist');
+    wrap.innerHTML = `
+      <div class="row header">
+        <div class="cell">Item</div><div class="cell">Estado/Status</div><div class="cell">${I18N[LANG].obs}</div>
+      </div>` + I18N[LANG].commonItems.map(rowTemplate).join('');
+  }
+  buildCommonChecklist();
+
+  // ===== Type-specific sections =====
+  const typeMap = {
+    PKUP: { titleKey:'pkupTitle', itemsKey:'pkupItems' },
+    VACTOR:{ titleKey:'vactorTitle', itemsKey:'vactorItems' },
+    TV:   { titleKey:'tvTitle', itemsKey:'tvItems' }
+  };
+  let currentType = null;
+  function buildTypeSections(type){
+    currentType = type;
+    const cfg = typeMap[type];
+    const wrap = $('#typeSections');
+    if(!cfg){ wrap.innerHTML=''; return; }
+    const items = I18N[LANG][cfg.itemsKey];
+    const title = I18N[LANG][cfg.titleKey];
+    wrap.innerHTML = `
+      <div class="section">
+        <h2>${title}</h2>
+        <div class="checklist">
+          <div class="row header">
+            <div class="cell">Item</div><div class="cell">Estado/Status</div><div class="cell">${I18N[LANG].obs}</div>
+          </div>
+          ${items.map(rowTemplate).join('')}
+        </div>
+      </div>`;
+  }
+
+  // ===== Step navigation =====
+  $('#goStep2').addEventListener('click', ()=>{
+    const type = vehicleTypeSel.value; if(!type){ vehicleTypeSel.focus(); return; }
+    if(!unitIdSel.value) fillUnitIds();
+    const hdr = I18N[LANG].headerFmt({
+      employee: employeeSel.value,
+      typeLabel: type==='PKUP'?'PKUP': type==='VACTOR'?'VACTOR':'TV',
+      unit: unitIdSel.value,
+      branch: $('#branch').value,
+      date: $('#date').value
+    });
+    $('#formHeader').textContent = hdr;
+    $('#odometer2').value = $('#odometer').value;
+    buildTypeSections(type);
+    // show step2
+    $('#step1').classList.remove('active');
+    $('#step2').classList.add('active');
+  });
+  $('#backHome').addEventListener('click', ()=>{
+    $('#step2').classList.remove('active');
+    $('#step1').classList.add('active');
+    showToast(I18N[LANG].sent);
+  });
+
+  // ===== Save Draft to localStorage =====
+  $('#saveDraft').addEventListener('click', ()=>{
+    const data = collectData();
+    const key = `flotech_draft_${Date.now()}`;
+    localStorage.setItem(key, JSON.stringify(data));
+    showToast(LANG==='es'? 'Borrador guardado' : 'Draft saved');
+  });
+
+  function collectData(){
+    const data = {
+      employee: employeeSel.value,
+      type: vehicleTypeSel.value,
+      unit: unitIdSel.value,
+      branch: $('#branch').value,
+      date: $('#date').value,
+      odometer: $('#odometer2').value || $('#odometer').value,
+      fuelCard: $('#fuelCard').value,
+      lang: LANG,
+      sections: []
+    };
+    const collectFrom = (container)=>{
+      const rows = container.querySelectorAll('.row');
+      const out=[];
+      rows.forEach((r,idx)=>{
+        if(idx===0) return; // skip header
+        const label = r.querySelector('.cell').textContent.trim();
+        const name = slug(label);
+        const status = r.querySelector(`input[name="${name}"]:checked`)?.value || '';
+        const obs = r.querySelector(`textarea[name="${name}_obs"]`)?.value || '';
+        out.push({label,status,obs});
+      });
+      return out;
+    };
+    data.sections.push({title:'Common', items: collectFrom($('#commonChecklist'))});
+    const typeSec = $('#typeSections .checklist');
+    if(typeSec){ data.sections.push({title: vehicleTypeSel.value, items: collectFrom(typeSec)}); }
+    return data;
+  }
+
+  // ===== Finalize & Share (PDF) =====
+  async function generatePDFBlob(){
+    // Clone the inspection area into a clean node for rendering
+    const card = document.createElement('div');
+    card.style.padding='16px'; card.style.background='#fff'; card.style.color='#000';
+    card.style.width='1080px';
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cfd8f3;padding-bottom:8px;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#0B5ED7,#2e9afe)"></div>
+          <div>
+            <div style="font-weight:800;font-size:18px">Flotech Environmental</div>
+            <div style="font-size:12px;color:#334155">${$('#formHeader').textContent}</div>
+          </div>
+        </div>
+        <div style="font-size:12px;color:#334155">${I18N[LANG].fuelCard}: <strong>${$('#fuelCard').value}</strong> · ${I18N[LANG].odometer}: <strong>${$('#odometer2').value||$('#odometer').value}</strong></div>
+      </div>
+      ${document.querySelector('#commonChecklist').outerHTML}
+      ${document.querySelector('#typeSections').innerHTML}
+    `;
+
+    const canvas = await html2canvas(card, {scale:2});
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({orientation:'p',unit:'pt',format:'a4'});
+    const imgData = canvas.toDataURL('image/png');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+
+    // Fit image width to page, then paginate if needed
+    const imgWidth = pageWidth-40; // margins
+    const ratio = canvas.width/canvas.height;
+    const imgHeight = imgWidth/ratio;
+    let y = 20;
+    if(imgHeight < pageHeight-40){
+      pdf.addImage(imgData,'PNG',20,y,imgWidth,imgHeight);
+    } else {
+      // Slice into multiple pages
+      let remaining = imgHeight;
+      let startY = 0;
+      const sliceHeight = pageHeight-40;
+      const scale = imgWidth/canvas.width;
+      while(remaining>0){
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = canvas.width;
+        const h = Math.min((sliceHeight/scale)*2, canvas.height-startY); // *2 because initial scale=2
+        pageCanvas.height = h;
+        const ctx = pageCanvas.getContext('2d');
+        ctx.drawImage(canvas,0,startY,canvas.width,h,0,0,canvas.width,h);
+        const pageImg = pageCanvas.toDataURL('image/png');
+        pdf.addImage(pageImg,'PNG',20,20,imgWidth,(h/2)*scale); // divide back scale
+        remaining -= sliceHeight;
+        startY += h;
+        if(remaining>0) pdf.addPage();
+      }
+    }
+
+    const fileName = `Flotech_Inspection_${vehicleTypeSel.value}_${unitIdSel.value}_${Date.now()}.pdf`;
+    const blob = pdf.output('blob');
+    return { blob, fileName };
+  }
+
+  async function shareOrDownloadPDF(){
+    const { blob, fileName } = await generatePDFBlob();
+    const file = new File([blob], fileName, {type:'application/pdf'});
+
+    // Try Web Share (mobile friendly)
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      try{
+        await navigator.share({ files:[file], title:'Flotech Inspection', text:'PDF adjunto / PDF attached' });
+        return true;
+      }catch(e){ console.warn('Share cancelled or failed', e); }
+    }
+
+    // Fallback: download the file
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download=fileName; document.body.appendChild(a); a.click(); a.remove();
+
+    // Offer quick-links for WhatsApp or Email with message (user attaches the PDF manually)
+    const msg = encodeURIComponent(`Flotech Inspection – ${$('#formHeader').textContent}`);
+    const wa = `https://wa.me/?text=${msg}`;
+    const mail = `mailto:?subject=${encodeURIComponent('Flotech Inspection')}&body=${msg}`;
+    // Open WhatsApp and Email in new tabs so user can immediately choose
+    window.open(wa,'_blank');
+    window.open(mail,'_blank');
+    return false;
+  }
+
+  $('#finalizeShare').addEventListener('click', async ()=>{
+    await shareOrDownloadPDF();
+    showToast(I18N[LANG].sent);
+    // Reset to start screen
+    setTimeout(()=>{
+      $('#step2').classList.remove('active');
+      $('#step1').classList.add('active');
+      // clear some inputs
+      $('#odometer').value='';
+      $('#odometer2').value='';
+      $('#fuelCard').value='Yes';
+    }, 600);
+  });
+
+  function showToast(text){
+    const t = $('#toast'); t.textContent = text; t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 2500);
+  }
+
+  // Initialize first fill
+  fillUnitIds(); updateSummaryPill();
+  </script>
+</body>
+</html>
